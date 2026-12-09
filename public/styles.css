@@ -1,13 +1,21 @@
 :root{--bg1:#f3f7fa;--bg2:#e6f1f4;--bg3:#e9eff6;--page:#eef4f6;--card:#ffffff;--text:#12284a;--muted:#5b6b82;--line:#dbe4ec;--teal:#0f8f86;--teal-soft:#e2f4f2;--navy:#12284a;--danger:#b3261e;--ok:#17794a;--warn:#a85f00;--dock:rgba(255,255,255,.88);--shadow:0 6px 22px rgba(18,40,74,.09);--input:#fff;--head:#eef3f8;--excel:#1d6f42;--ease:cubic-bezier(.4,.1,.2,1)}
 [data-theme=dark]{--bg1:#0a1829;--bg2:#0d2236;--bg3:#0a1829;--page:#0b1a2e;--card:#132a44;--text:#e8f0fa;--muted:#9db0c9;--line:#26435f;--teal:#38c7b8;--teal-soft:#123a45;--navy:#e8f0fa;--danger:#ff8a80;--ok:#6fdc9f;--warn:#ffc266;--dock:rgba(16,34,56,.9);--shadow:0 6px 22px rgba(0,0,0,.35);--input:#0e2238;--head:#183350;--excel:#217346}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:Poppins,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--text);background:linear-gradient(135deg,var(--bg1),var(--bg2) 55%,var(--bg3)) fixed;min-height:100vh}
+html{
+ -webkit-text-size-adjust:100%;
+ --safe-top:env(safe-area-inset-top,0px);
+ background-color:var(--bg3);
+ background-image:linear-gradient(135deg,var(--bg1),var(--bg2) 55%,var(--bg3));
+ background-repeat:no-repeat;
+ background-size:100% 100vh;
+ background-size:100% 100lvh;
+}
+body{margin:0;font-family:Poppins,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--text);min-height:100vh}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1,h2,h3{margin:0}p{margin:.4rem 0}a{color:var(--teal)}
 .muted{color:var(--muted)}.warn{color:var(--warn);font-weight:600}.hint{font-size:.85rem}
-.top{display:flex;align-items:center;gap:12px;max-width:1280px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px 8px}
+.top{display:flex;align-items:center;gap:12px;max-width:1280px;margin:0 auto;padding:calc(14px + var(--safe-top)) 16px 8px}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--teal);margin-right:auto}
 .logo{width:44px;height:44px;flex:none}.brand-text{font-size:2.15rem;font-weight:800;letter-spacing:.01em;line-height:1}
 .brand-text b{color:var(--navy)}.brand-text span{color:var(--teal)}
@@ -16,7 +24,7 @@ h1,h2,h3{margin:0}p{margin:.4rem 0}a{color:var(--teal)}
 #gear[aria-expanded="true"] .ico{transform:rotate(180deg)}
 .settings-signout{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .settings-signout .btn{width:100%;min-height:44px}
-.popover{position:absolute;right:16px;top:76px;z-index:30;width:min(320px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+.popover{position:absolute;right:16px;top:calc(76px + var(--safe-top));z-index:30;width:min(320px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
 .popover:not([hidden]){animation:pop .22s var(--ease) both;transform-origin:top right}
 .popover h2{font-size:1.05rem}
 main{max-width:1280px;margin:0 auto;padding:0 16px 150px}
