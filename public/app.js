@@ -163,7 +163,8 @@ $('gear').addEventListener('click',event=>{event.stopPropagation();const open=$(
 for(const b of document.querySelectorAll('[data-theme-choice]'))b.addEventListener('click',()=>{OncoTheme.set(b.dataset.themeChoice);markTheme();});
 function closeSettings(){$('settings').hidden=true;$('gear').setAttribute('aria-expanded','false');}
 document.addEventListener('click',event=>{if(!$('settings').hidden&&!$('settings').contains(event.target))closeSettings();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')closeSettings();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('settings').hidden){closeSettings();$('gear').focus();}});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 // Keep the scan box focused on the Scan tab
 document.addEventListener('click',event=>{if(view!=='scan'||busy)return;if(event.target.closest('input,textarea,select,button,summary,a,label,form'))return;if(window.getSelection&&String(getSelection()))return;$('raw').focus();});
 window.addEventListener('focus',()=>{if(view==='scan'&&document.activeElement===document.body)$('raw').focus();});

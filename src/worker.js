@@ -3,10 +3,20 @@ import {contextFor,resolveProduct,requestRecord,aliasDisabled} from './matching.
 import {SERIAL_INVENTORY,LOT_INVENTORY,SERIAL_ACTIVITY,LOT_ACTIVITY,ADJ_ACTIVITY} from './queries.js';
 import {adminActor,adminData,updateProduct,setArchived,setAliasEnabled,adjustInventory,editInventory} from './admin.js';
 import {listShipments,saveShipment,setShipmentStatus,updateLine,receiveShipment,shipmentEligibility,manualLotGroup} from './shipments.js';
+import {hash,browserToken,browserCookie,browserAuthorized,startBrowserSession,endBrowserSession} from './browser-session.js';
 const VERSION='prototype-0.7.0';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'}});
-async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(v=>v.toString(16).padStart(2,'0')).join('');}
-async function authorized(r,e){return await hash(r.headers.get('Authorization')||'')===await hash('Basic '+btoa(e.APP_USER+':'+e.APP_PASSWORD));}
+async function credentialsMatch(user,password,env){
+ const supplied=await hash(JSON.stringify([user,password]));
+ const expected=await hash(JSON.stringify([env.APP_USER,env.APP_PASSWORD]));
+ return supplied===expected;
+}
+async function basicAuthorized(request,env){
+ return await hash(request.headers.get('Authorization')||'')===await hash('Basic '+btoa(env.APP_USER+':'+env.APP_PASSWORD));
+}
+function browserRedirect(security,token){
+ return new Response(null,{status:303,headers:{...security,Location:'/', 'Set-Cookie':browserCookie(token)}});
+}
 function decorate(r){
  const info=ndcCandidates(r.gtin);
  return{...r,serial:r.serial??null,scanned_ndc11:r.scanned_ndc11??(info.candidates.includes(r.ndc11)?r.ndc11:null),
@@ -52,18 +62,102 @@ async function adminRoute(db,actor,path,b){
  if(path==='/api/admin/inventory/edit')return editInventory(db,actor,b);
  return null;
 }
+const publicAssets=new Set([
+ '/images/OncoScan-Logo.png','/images/OncoScan-Social.png',
+ '/images/favicon.ico','/images/favicon-16x16.png','/images/favicon-32x32.png',
+ '/images/apple-touch-icon.png','/images/android-chrome-192x192.png',
+ '/images/android-chrome-512x512.png','/images/site.webmanifest',
+ '/styles.css','/theme.js'
+]);
+function signInPage(failed){
+ return `
+<header class="top signin-top">
+ <a class="brand" href="/" aria-label="OncoScan home">
+  <img class="logo" src="/images/OncoScan-Logo.png" width="44" height="44" alt="">
+  <span class="brand-text"><b>Onco</b><span>Scan</span></span>
+ </a>
+</header>
+<main class="signin-main">
+ <div class="signin-intro">
+  <h1 class="hero">Infusion inventory, <span class="accent">tracked by the vial.</span></h1>
+  <p class="lede">Scan to receive, pull, and return oncology medications, with a complete activity record.</p>
+ </div>
+ <section class="card signin-card" aria-labelledby="signin-title">
+  <h2 id="signin-title">Sign in to OncoScan</h2>
+  <p class="muted">Use your OncoScan credentials to open the inventory workspace.</p>
+  ${failed?'<p id="signin-error" class="signin-error" role="alert">The username or password is incorrect.</p>':''}
+  <form class="signin-form" method="post" action="/signin" ${failed?'aria-describedby="signin-error"':''}>
+   <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+   <button class="btn primary signin-action" type="submit">Sign in <span aria-hidden="true">›</span></button>
+  </form>
+ </section>
+</main>`;
+}
+async function serveAsset(request,env,security,signIn){
+ need(env.ASSETS,'Missing ASSETS binding.');
+ const asset=await env.ASSETS.fetch(request),response=new Response(asset.body,asset);
+ for(const[k,v]of Object.entries(security))response.headers.set(k,v);
+ response.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+ if(!response.headers.get('Content-Type')?.startsWith('text/html')||!response.ok||!response.body)return response;
+
+ const absoluteMetadata={element(tag){
+  tag.setAttribute('content',new URL(tag.getAttribute('content'),request.url).href);
+ }};
+ const page=new HTMLRewriter()
+  .on('meta[property="og:url"]',absoluteMetadata)
+  .on('meta[property="og:image"]',absoluteMetadata)
+  .on('meta[name="twitter:image"]',absoluteMetadata);
+ response.headers.set('Referrer-Policy','same-origin');
+ if(signIn)page
+  .on('head script:not([src="/theme.js"]), head link[rel="stylesheet"]:not([href="/styles.css"])',{element(tag){tag.remove();}})
+  .on('body',{element(tag){
+   tag.setInnerContent(signInPage(signIn==='invalid'),{html:true});
+  }});
+ if(signIn==='invalid')return page.transform(new Response(response.body,{status:401,headers:response.headers}));
+ return page.transform(response);
+}
 export default{
  async fetch(request,env){
  const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
  try{
   const url=new URL(request.url);
   if(request.method==='GET'&&url.pathname==='/health')return json({ok:true,application:'onco-infusion-scan',version:VERSION});
-  if(!env.APP_USER||!env.APP_PASSWORD)return new Response('Configure APP_USER and APP_PASSWORD.',{status:503,headers:security});
-  if(!await authorized(request,env))return new Response('Sign in required',{status:401,headers:{...security,'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'}});
+  const read=request.method==='GET'||request.method==='HEAD';
+  if(read&&publicAssets.has(url.pathname))return await serveAsset(request,env,security,false);
+  if(read&&url.pathname==='/favicon.ico'){
+   url.pathname='/images/favicon.ico';
+   return await serveAsset(new Request(url,request),env,security,false);
+  }
+  const token=browserToken(request);
+  const configured=Boolean(env.APP_USER&&env.APP_PASSWORD);
+  if(request.method==='POST'&&(url.pathname==='/signin'||url.pathname==='/signout')){
+   need(request.headers.get('Origin')===url.origin,'Cross-origin or missing-origin write rejected.','ORIGIN_REJECTED',403);
+   if(url.pathname==='/signout'){
+    await endBrowserSession(token,env);
+    return browserRedirect(security,'signed-out');
+   }
+   if(!configured)return new Response('Configure APP_USER and APP_PASSWORD.',{status:503,headers:security});
+   need(request.headers.get('Content-Type')?.split(';')[0]==='application/x-www-form-urlencoded','Form data required.');
+   const body=await request.text();
+   need(body.length<=4096,'Sign-in request too large.');
+   const form=new URLSearchParams(body);
+   if(!await credentialsMatch(form.get('username'),form.get('password'),env)){
+    const root=new Request(new URL('/',url));
+    return await serveAsset(root,env,security,'invalid');
+   }
+   return browserRedirect(security,await startBrowserSession(token,env));
+  }
+  const signedIn=configured&&(token===undefined?await basicAuthorized(request,env):await browserAuthorized(token,env));
+  if(read&&url.pathname==='/'&&!signedIn)return await serveAsset(request,env,security,'landing');
+  if(!configured)return new Response('Configure APP_USER and APP_PASSWORD.',{status:503,headers:security});
+  if(!signedIn){
+   const headers=token===undefined?{...security,'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'}:security;
+   return new Response('Sign in required',{status:401,headers});
+  }
   if(!(url.pathname==='/api'||url.pathname.startsWith('/api/'))){
-   if(!['GET','HEAD'].includes(request.method))return json({error:'Not found'},404);need(env.ASSETS,'Missing ASSETS binding.');
-   const a=await env.ASSETS.fetch(request),r=new Response(a.body,a);for(const[k,v]of Object.entries(security))r.headers.set(k,v);
-   r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");return r;
+   if(!read)return json({error:'Not found'},404);
+   return await serveAsset(request,env,security,false);
   }
   need(env.DB,'Missing DB binding.');
   if(request.method==='GET'&&url.pathname==='/api/admin/data'){await adminActor(request,env);return json(await adminData(env.DB));}

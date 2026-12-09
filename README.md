@@ -71,7 +71,7 @@ Two separate D1 databases are used:
 
 ```
 onco-infusion-scan/
-├── migrations/            # D1 schema migrations (0001 … 0008)
+├── migrations/            # D1 schema migrations (0001 … 0009)
 ├── public/                # Frontend
 │   ├── index.html
 │   ├── app.js             # Main app logic (scan form, tables, admin UI, navigation)
@@ -126,7 +126,7 @@ Notes:
 
 1. Create the production and preview D1 databases and set their IDs in `wrangler.jsonc`.
 2. Set Worker secrets: `APP_USER`, `APP_PASSWORD`, `ADMIN_USER`, `ADMIN_PASSWORD`.
-3. **Apply all migrations (through 0008) to the target database before deploying code.**
+3. **Apply all migrations (through 0009) to the target database before deploying code.**
 4. Push a branch and test its preview before merging to `main`.
 
 **Preview workflow:** Cloudflare dashboard > Workers & Pages > `onco-infusion-scan` > Previews > select the branch > open the latest deployment. The stable Preview URL follows the branch; a Deployment URL pins one build. Before any write, confirm the preview uses the preview D1 binding and distinct test credentials. Apply migrations to preview separately from production.
@@ -302,6 +302,7 @@ Admin access requires separate credentials and an additional `X-Admin-Authorizat
 | 0006 | Append-only `lot_adjustments`; `lot_events_validate_v2` includes adjustments in availability checks |
 | 0007 | `record_corrections` table and triggers; `products_identity_guard` replaces `products_identity_immutable` |
 | 0008 | `expected_shipments` and `expected_lines` for packing slip import and check-off |
+| 0009 | `browser_sessions` for browser sign-in and sign-out |
 
 Camera scanning and Reconcile need no migration.
 
@@ -328,11 +329,12 @@ A nonzero count needs review. Do not delete append-only correction or audit hist
 
 ## Security and Authentication
 
-- Technician access: HTTP Basic auth using Worker secrets `APP_USER` and `APP_PASSWORD`.
+- Technician access uses `APP_USER` and `APP_PASSWORD`. Browser sign-in starts a 12-hour session. Existing HTTP Basic clients can still authenticate directly.
+- Signed-out visitors to the homepage see a public sign-in page with social link metadata. The branding images and manifest are public so link previews and device icons can load.
 - Admin access: separate `ADMIN_USER` / `ADMIN_PASSWORD`, plus the `X-Admin-Authorization` header.
 - The app fails closed if admin configuration is missing or if technician and admin passwords match.
 - Audit entries use the shared actor `shared-admin-credential`. This is **not** individual attribution.
-- Basic auth has no reliable technician logout.
+- **Settings → Sign out** revokes the browser session. Apply migration 0009 before deploying this sign-in flow.
 - No admin rate limiting yet.
 - Content Security Policy (set in `src/worker.js`): scripts from `'self'`, `'wasm-unsafe-eval'`, `https://cdn.sheetjs.com` and `https://cdn.jsdelivr.net`; connections to `'self'` and `https://cdn.jsdelivr.net`; `media-src 'self' blob:`; external CSS only (**no inline styles or style attributes**; setting styles from JavaScript is fine). SheetJS is pinned to `https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js`.
 - **Third-party code:** the camera decoder (`zxing-wasm`) and the Reconcile Excel formatter (`exceljs@4.4.0`) are loaded from jsDelivr without an integrity check, and the CSP allows that whole host. This is acceptable for a prototype. Before clinical use, host both under `public/vendor/` and remove jsDelivr from the CSP. pdf.js is already self-hosted.
