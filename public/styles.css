@@ -9,7 +9,7 @@ h1,h2,h3{margin:0}p{margin:.4rem 0}a{color:var(--teal)}
 .muted{color:var(--muted)}.warn{color:var(--warn);font-weight:600}.hint{font-size:.85rem}
 .top{display:flex;align-items:center;gap:12px;max-width:1280px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px 8px}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--teal);margin-right:auto}
-.logo{width:68px;height:41px}.brand-text{font-size:2.15rem;font-weight:800;letter-spacing:.01em;line-height:1}
+.logo{width:44px;height:44px;flex:none}.brand-text{font-size:2.15rem;font-weight:800;letter-spacing:.01em;line-height:1}
 .brand-text b{color:var(--navy)}.brand-text span{color:var(--teal)}
 .iconbtn{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--text);box-shadow:var(--shadow);cursor:pointer}
 .iconbtn .ico{transition:transform .2s var(--ease)}
@@ -133,7 +133,7 @@ dialog h2{font-size:1.25rem}
  td.action{width:auto}
 }
 @media(max-width:700px){
- .logo{width:54px;height:33px}.brand-text{font-size:1.75rem}
+ .logo{width:36px;height:36px}.brand-text{font-size:1.75rem}
  .big{font-size:1.8rem}.hero{margin-top:14px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

@@ -329,6 +329,7 @@ A nonzero count needs review. Do not delete append-only correction or audit hist
 ## Security and Authentication
 
 - Technician access: HTTP Basic auth using Worker secrets `APP_USER` and `APP_PASSWORD`.
+- Signed-out visitors to the homepage see a public sign-in page with social link metadata. The branding images and manifest are public so link previews and device icons can load.
 - Admin access: separate `ADMIN_USER` / `ADMIN_PASSWORD`, plus the `X-Admin-Authorization` header.
 - The app fails closed if admin configuration is missing or if technician and admin passwords match.
 - Audit entries use the shared actor `shared-admin-credential`. This is **not** individual attribution.

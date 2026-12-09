@@ -52,18 +52,53 @@ async function adminRoute(db,actor,path,b){
  if(path==='/api/admin/inventory/edit')return editInventory(db,actor,b);
  return null;
 }
+const brandingAssets=new Set([
+ '/images/OncoScan-Logo.png','/images/OncoScan-Social.png',
+ '/images/favicon.ico','/images/favicon-16x16.png','/images/favicon-32x32.png',
+ '/images/apple-touch-icon.png','/images/android-chrome-192x192.png',
+ '/images/android-chrome-512x512.png','/images/site.webmanifest'
+]);
+async function serveAsset(request,env,security,publicHome){
+ need(env.ASSETS,'Missing ASSETS binding.');
+ const asset=await env.ASSETS.fetch(request),response=new Response(asset.body,asset);
+ for(const[k,v]of Object.entries(security))response.headers.set(k,v);
+ response.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+ if(!response.headers.get('Content-Type')?.startsWith('text/html')||!response.ok||!response.body)return response;
+
+ const absoluteMetadata={element(tag){
+  tag.setAttribute('content',new URL(tag.getAttribute('content'),request.url).href);
+ }};
+ const page=new HTMLRewriter()
+  .on('meta[property="og:url"]',absoluteMetadata)
+  .on('meta[property="og:image"]',absoluteMetadata)
+  .on('meta[name="twitter:image"]',absoluteMetadata);
+ if(publicHome)page
+  .on('head script, head link[rel="stylesheet"]',{element(tag){tag.remove();}})
+  .on('body',{element(tag){tag.setInnerContent(
+   '<main><img src="/images/OncoScan-Logo.png" width="44" height="44" alt=""><h1>OncoScan</h1><p>Scan-based inventory tracking for oncology infusion medications.</p><a href="/?signin=1">Sign in to OncoScan</a></main>',
+   {html:true}
+  );}});
+ return page.transform(response);
+}
 export default{
  async fetch(request,env){
  const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
  try{
   const url=new URL(request.url);
   if(request.method==='GET'&&url.pathname==='/health')return json({ok:true,application:'onco-infusion-scan',version:VERSION});
+  const read=request.method==='GET'||request.method==='HEAD';
+  const publicHome=read&&url.pathname==='/'&&!url.searchParams.has('signin')&&!request.headers.has('Authorization');
+  if(publicHome)return await serveAsset(request,env,security,true);
+  if(read&&brandingAssets.has(url.pathname))return await serveAsset(request,env,security,false);
+  if(read&&url.pathname==='/favicon.ico'){
+   url.pathname='/images/favicon.ico';
+   return await serveAsset(new Request(url,request),env,security,false);
+  }
   if(!env.APP_USER||!env.APP_PASSWORD)return new Response('Configure APP_USER and APP_PASSWORD.',{status:503,headers:security});
   if(!await authorized(request,env))return new Response('Sign in required',{status:401,headers:{...security,'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'}});
   if(!(url.pathname==='/api'||url.pathname.startsWith('/api/'))){
-   if(!['GET','HEAD'].includes(request.method))return json({error:'Not found'},404);need(env.ASSETS,'Missing ASSETS binding.');
-   const a=await env.ASSETS.fetch(request),r=new Response(a.body,a);for(const[k,v]of Object.entries(security))r.headers.set(k,v);
-   r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");return r;
+   if(!read)return json({error:'Not found'},404);
+   return await serveAsset(request,env,security,false);
   }
   need(env.DB,'Missing DB binding.');
   if(request.method==='GET'&&url.pathname==='/api/admin/data'){await adminActor(request,env);return json(await adminData(env.DB));}
