@@ -52,13 +52,37 @@ async function adminRoute(db,actor,path,b){
  if(path==='/api/admin/inventory/edit')return editInventory(db,actor,b);
  return null;
 }
-const brandingAssets=new Set([
+const publicAssets=new Set([
  '/images/OncoScan-Logo.png','/images/OncoScan-Social.png',
  '/images/favicon.ico','/images/favicon-16x16.png','/images/favicon-32x32.png',
  '/images/apple-touch-icon.png','/images/android-chrome-192x192.png',
- '/images/android-chrome-512x512.png','/images/site.webmanifest'
+ '/images/android-chrome-512x512.png','/images/site.webmanifest',
+ '/styles.css','/theme.js'
 ]);
-async function serveAsset(request,env,security,publicHome){
+function signInPage(challenge){
+ const action=challenge?'<a class="btn primary signin-action" href="/">Back to sign-in</a>':
+  '<a class="btn primary signin-action" href="/?signin=1">Sign in <span aria-hidden="true">›</span></a>';
+ return `
+<header class="top signin-top">
+ <a class="brand" href="/" aria-label="OncoScan home">
+  <img class="logo" src="/images/OncoScan-Logo.png" width="44" height="44" alt="">
+  <span class="brand-text"><b>Onco</b><span>Scan</span></span>
+ </a>
+</header>
+<main class="signin-main">
+ <div class="signin-intro">
+  <h1 class="hero">Infusion inventory, <span class="accent">tracked by the vial.</span></h1>
+  <p class="lede">Scan to receive, pull, and return oncology medications, with a complete activity record.</p>
+ </div>
+ <section class="card signin-card" aria-labelledby="signin-title">
+  <h2 id="signin-title">${challenge?'Sign-in required':'Sign in to OncoScan'}</h2>
+  <p class="muted">${challenge?'Return to the sign-in page to try again.':'Use your OncoScan credentials to open the inventory workspace.'}</p>
+  ${action}
+  ${challenge?'':'<p class="muted signin-help">Your browser will ask for your username and password.</p>'}
+ </section>
+</main>`;
+}
+async function serveAsset(request,env,security,signIn){
  need(env.ASSETS,'Missing ASSETS binding.');
  const asset=await env.ASSETS.fetch(request),response=new Response(asset.body,asset);
  for(const[k,v]of Object.entries(security))response.headers.set(k,v);
@@ -72,12 +96,17 @@ async function serveAsset(request,env,security,publicHome){
   .on('meta[property="og:url"]',absoluteMetadata)
   .on('meta[property="og:image"]',absoluteMetadata)
   .on('meta[name="twitter:image"]',absoluteMetadata);
- if(publicHome)page
-  .on('head script, head link[rel="stylesheet"]',{element(tag){tag.remove();}})
-  .on('body',{element(tag){tag.setInnerContent(
-   '<main><img src="/images/OncoScan-Logo.png" width="44" height="44" alt=""><h1>OncoScan</h1><p>Scan-based inventory tracking for oncology infusion medications.</p><a href="/?signin=1">Sign in to OncoScan</a></main>',
-   {html:true}
-  );}});
+ if(signIn)page
+  .on('head script:not([src="/theme.js"]), head link[rel="stylesheet"]:not([href="/styles.css"])',{element(tag){tag.remove();}})
+  .on('body',{element(tag){
+   tag.setInnerContent(signInPage(signIn==='challenge'),{html:true});
+  }});
+ if(signIn==='challenge'){
+  return page.transform(new Response(response.body,{status:401,headers:{
+   ...Object.fromEntries(response.headers),
+   'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'
+  }}));
+ }
  return page.transform(response);
 }
 export default{
@@ -88,14 +117,17 @@ export default{
   if(request.method==='GET'&&url.pathname==='/health')return json({ok:true,application:'onco-infusion-scan',version:VERSION});
   const read=request.method==='GET'||request.method==='HEAD';
   const publicHome=read&&url.pathname==='/'&&!url.searchParams.has('signin')&&!request.headers.has('Authorization');
-  if(publicHome)return await serveAsset(request,env,security,true);
-  if(read&&brandingAssets.has(url.pathname))return await serveAsset(request,env,security,false);
+  if(publicHome)return await serveAsset(request,env,security,'landing');
+  if(read&&publicAssets.has(url.pathname))return await serveAsset(request,env,security,false);
   if(read&&url.pathname==='/favicon.ico'){
    url.pathname='/images/favicon.ico';
    return await serveAsset(new Request(url,request),env,security,false);
   }
   if(!env.APP_USER||!env.APP_PASSWORD)return new Response('Configure APP_USER and APP_PASSWORD.',{status:503,headers:security});
-  if(!await authorized(request,env))return new Response('Sign in required',{status:401,headers:{...security,'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'}});
+  if(!await authorized(request,env)){
+   if(request.method==='GET'&&url.pathname==='/')return await serveAsset(request,env,security,'challenge');
+   return new Response('Sign in required',{status:401,headers:{...security,'WWW-Authenticate':'Basic realm="Infusion scanner", charset="UTF-8"'}});
+  }
   if(!(url.pathname==='/api'||url.pathname.startsWith('/api/'))){
    if(!read)return json({error:'Not found'},404);
    return await serveAsset(request,env,security,false);

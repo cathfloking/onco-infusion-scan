@@ -137,3 +137,43 @@ dialog h2{font-size:1.25rem}
  .big{font-size:1.8rem}.hero{margin-top:14px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.signin-top{max-width:960px}
+.signin-main{
+  display:grid;
+  gap:24px;
+  max-width:960px;
+  padding:max(24px,5svh) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+}
+.signin-intro .hero{margin:0 0 12px}
+.signin-intro .accent{display:block}
+.signin-intro .lede{margin:0;max-width:38ch;line-height:1.55}
+.signin-card{
+  grid-column:auto;
+  align-self:center;
+  padding:clamp(20px,4vw,32px);
+  background:linear-gradient(145deg,var(--teal-soft),var(--card) 68%);
+}
+.signin-card h2{font-size:1.4rem;line-height:1.2}
+.signin-card p{margin:10px 0 0;line-height:1.5}
+.signin-action.btn.primary{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  min-height:48px;
+  margin-top:20px;
+  background:linear-gradient(135deg,#08766e,#1d6fb8);
+  text-align:center;
+  text-decoration:none;
+}
+.signin-action:hover{filter:brightness(1.07)}
+.signin-card .signin-help{font-size:.85rem}
+@media(min-width:760px){
+  .signin-main{
+    grid-template-columns:minmax(0,1fr) minmax(0,380px);
+    align-items:center;
+    gap:clamp(32px,7vw,88px);
+    padding-top:clamp(48px,13svh,140px);
+  }
+}
