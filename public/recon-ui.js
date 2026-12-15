@@ -117,8 +117,16 @@ $('rcRun').onclick = run;
 // ---------- Results ----------
 const stat = (label, n, cls) => { const c = el('div', 'card ' + cls); c.append(el('h2', '', label), el('p', 'big', String(n))); return c; };
 const rowClass = r => 'rc-' + String(r.Status || r.Result || '').toLowerCase();
+function ensurePrintButton() {
+  if ($('rcPrint')) return;
+  const head = el('p', 'rc-print-head'), row = el('div', 'row rc-actions'), b = el('button', 'btn excel', 'Print report');
+  head.id = 'rcPrintHead'; b.id = 'rcPrint'; b.type = 'button';
+  b.onclick = () => { if (!result) return; $('rcPrintHead').textContent = 'OncoScan reconciliation - generated ' + etStamp(result.generatedAt); window.print(); };
+  row.append(b); $('rcResults').prepend(head, row);
+}
 function render() {
   const r = result, t = r.totals, c = r.counts;
+  ensurePrintButton();
   $('rcResults').hidden = false;
   $('rcStats').replaceChildren(stat('Lines', c.lines, ''), stat('Match', c.match, 'rc-ok'), stat('Review', c.review, 'rc-warn'), stat('Mismatch', c.mismatch, 'rc-bad'));
   const bad = !t.grandMatch || c.mismatch > 0, rev = c.review > 0, v = $('rcVerdict');
