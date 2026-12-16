@@ -26,6 +26,8 @@
 .badge-match{background:rgba(23,121,74,.15);color:var(--ok)}
 .badge-mismatch{background:rgba(179,38,30,.14);color:var(--danger)}
 .badge-review{background:rgba(168,95,0,.16);color:var(--warn)}
+.rc-actions{margin:14px 0 0}
+.rc-print-head{display:none}
 @media(min-width:941px){
  tr.rc-mismatch td:first-child{box-shadow:inset 4px 0 0 var(--danger)}
  tr.rc-review td:first-child{box-shadow:inset 4px 0 0 var(--warn)}
@@ -35,4 +37,19 @@
  .rc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
  tr.rc-mismatch{border-color:var(--danger)}tr.rc-review{border-color:var(--warn)}
  #activity.scroll,#rcLines.scroll{max-height:60vh;overflow:auto}
+}
+@media print{
+ @page{size:landscape;margin:.25in}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{background:#fff!important;color:#000!important}
+ header.top,nav.dock,#settings,.toast,#toast,#rcPrint,.rc-actions{display:none!important}
+ main>.view:not(#view-reconcile){display:none!important}
+ #view-reconcile>.page-title,#view-reconcile>.panel{display:none!important}
+ #rcResults .rc-panel .row{display:none!important}
+ .rc-print-head{display:block;font-weight:700;font-size:1.1rem;margin:0 0 8px}
+ .scroll{max-height:none!important;overflow:visible!important}
+ .rc-panel,.rc-stats .card,.rc-verdict{box-shadow:none!important;break-inside:avoid}
+ table{width:100%}
+ thead{display:table-header-group}
+ tr{break-inside:avoid}
 }

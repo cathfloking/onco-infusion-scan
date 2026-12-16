@@ -117,8 +117,16 @@ $('rcRun').onclick = run;
 // ---------- Results ----------
 const stat = (label, n, cls) => { const c = el('div', 'card ' + cls); c.append(el('h2', '', label), el('p', 'big', String(n))); return c; };
 const rowClass = r => 'rc-' + String(r.Status || r.Result || '').toLowerCase();
+function ensurePrintButton() {
+  if ($('rcPrint')) return;
+  const head = el('p', 'rc-print-head'), row = el('div', 'row rc-actions'), b = el('button', 'btn excel', 'Print report');
+  head.id = 'rcPrintHead'; b.id = 'rcPrint'; b.type = 'button';
+  b.onclick = () => { if (!result) return; $('rcPrintHead').textContent = 'OncoScan reconciliation - generated ' + etStamp(result.generatedAt); window.print(); };
+  row.append(b); $('rcResults').prepend(head, row);
+}
 function render() {
   const r = result, t = r.totals, c = r.counts;
+  ensurePrintButton();
   $('rcResults').hidden = false;
   $('rcStats').replaceChildren(stat('Lines', c.lines, ''), stat('Match', c.match, 'rc-ok'), stat('Review', c.review, 'rc-warn'), stat('Mismatch', c.mismatch, 'rc-bad'));
   const bad = !t.grandMatch || c.mismatch > 0, rev = c.review > 0, v = $('rcVerdict');
@@ -165,13 +173,15 @@ const sheetXlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const RESULT_HEAD = ['NDC', 'Drug Name', 'Match Status', 'Qty Ordered', 'Qty Invoiced', 'Qty Received', 'Amount Ordered', 'Amount Invoiced', 'Qty On Other Orders (Slip)', 'Issue Codes', 'Issue Detail', 'PO(s)', 'Order #(s)'];
 const OTHER_HEAD = ['NDC', 'Description', 'Order # on Slip', 'PO on Slip', 'Vials'];
 const MONEY_FMT = '_($* #,##0.00_)';
+const NARROW = { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
+const etStamp = iso => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZoneName: 'short' }).format(new Date(iso));
 const resultRows = r => r.lines.map(l => [l.ndc11, l.name, l.status, l.ordQty, l.invQty, l.rcvQty === null ? 'N/A' : l.rcvQty, l.ordC / 100, l.invC / 100, l.otherQty === null ? 'N/A' : l.otherQty, l.codes, l.detail, l.pos.join(', '), l.orderNos.join(', ')]);
 const otherRows = r => r.otherSlips.map(o => [o.ndc11, o.description, o.order || 'not read', o.po, o.qty]);
 function summaryItems(r) {
   const t = r.totals, c = r.counts, it = [];
   const add = (cells, kind, moneyCols) => it.push({ cells, kind: kind || 'row', moneyCols: moneyCols || [] });
   add(['OncoScan reconciliation'], 'title');
-  add(['Generated (UTC)', r.generatedAt]);
+  add(['Generated (Eastern)', etStamp(r.generatedAt)]);
   add(['Files read', r.fileCounts.order + ' order history, ' + r.fileCounts.invoice + ' invoice(s), ' + r.fileCounts.slip + ' packing slip PDF(s)']);
   add(['Overall', r.ok ? 'All lines match and totals agree' : 'Needs attention']);
   add(['Lines checked', c.lines]); add(['MATCH', c.match]); add(['REVIEW', c.review]); add(['MISMATCH', c.mismatch]);
@@ -182,10 +192,14 @@ function summaryItems(r) {
   for (const d of r.docs) add([d.type, d.no, d.po, d.statedC === null ? 'not found' : d.statedC / 100, d.computedC / 100, d.linesOk === null ? 'REVIEW' : d.linesOk ? 'MATCH' : 'MISMATCH'], 'row', [3, 4]);
   if (r.warnings.length) { add([]); add(['Notes from reading the files'], 'sub'); for (const w of r.warnings) add([w]); }
   add([]); add(['How to read the status'], 'sub');
-  add(['MATCH', 'Ordered, invoiced and (when a slip is added) received quantities agree, and invoiced dollars equal ordered dollars.']);
-  add(['REVIEW', 'No hard error, but a person should look: the slip lists the same drug under another order number, or the order history shows a short ship.']);
-  add(['MISMATCH', 'A quantity, unit price or dollar amount differs, the drug was not ordered, or fewer vials are on the slip than ordered (it may ship separately from another distribution center).']);
+  add(['MATCH', 'Ordered, invoiced and received (if a slip was added) quantities agree, and invoiced dollars equal ordered dollars.'], 'status');
+  add(['REVIEW', 'No hard error, but check it: the slip lists this drug under another order, or the order history shows a short ship.'], 'status');
+  add(['MISMATCH', 'A quantity, unit price or dollar amount differs, the drug was not ordered, or the slip has fewer vials than ordered (may ship separately).'], 'status');
   return it;
+}
+function applyPrint(ws, titleRow) {
+  ws.pageSetup = Object.assign({ paperSize: 1, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: NARROW, horizontalCentered: true }, titleRow ? { printTitlesRow: titleRow } : {});
+  ws.headerFooter.oddFooter = '&LOncoScan reconciliation&CPage &P of &N&R&D';
 }
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load the Excel formatting library.')); document.head.append(s); }); }
 async function getExcelJS() { if (window.ExcelJS) return window.ExcelJS; await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'); if (!window.ExcelJS) throw new Error('Excel formatting library unavailable.'); return window.ExcelJS; }
@@ -207,29 +221,38 @@ async function buildStyled(r, fileName) {
   }
   [15, 40, 14, 12, 13, 13, 17, 17, 16, 28, 70, 28, 24].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   for (let i = 2; i <= last; i++) ws.getCell(i, 11).alignment = { wrapText: true, vertical: 'top' };
+  applyPrint(ws, '1:1');
   const sm = wb.addWorksheet('Summary');
   for (const it of summaryItems(r)) {
     const row = sm.addRow(it.cells);
     if (it.kind === 'title') row.getCell(1).font = { bold: true, size: 14 };
     else if (it.kind === 'sub') row.getCell(1).font = { bold: true, size: 12 };
     else if (it.kind === 'head') row.eachCell(c => { c.font = { bold: true }; c.fill = solid('FFDCE6F1'); });
+    else if (it.kind === 'status') {
+      sm.mergeCells(row.number, 2, row.number, 6);
+      row.getCell(1).alignment = { vertical: 'top' }; row.getCell(1).font = { bold: true };
+      row.getCell(2).alignment = { wrapText: true, vertical: 'top' };
+      row.height = Math.max(1, Math.ceil(String(it.cells[1]).length / 90)) * 15 + 2;
+    }
     for (const k of it.moneyCols) row.getCell(k + 1).numFmt = MONEY_FMT;
   }
   [34, 22, 24, 18, 20, 14].forEach((w, i) => { sm.getColumn(i + 1).width = w; });
+  applyPrint(sm);
   const orows = otherRows(r);
   if (orows.length) {
     const ow = wb.addWorksheet('Other Orders on Slip');
     ow.addTable({ name: 'OtherSlipTable', ref: 'A1', headerRow: true, totalsRow: false, style: { theme: 'TableStyleMedium9', showRowStripes: true }, columns: OTHER_HEAD.map(n => ({ name: n, filterButton: true })), rows: orows });
     [15, 44, 18, 24, 10].forEach((w, i) => { ow.getColumn(i + 1).width = w; });
+    applyPrint(ow, '1:1');
   }
   download(new Blob([await wb.xlsx.writeBuffer()], { type: sheetXlsx }), fileName);
 }
 function buildPlain(r, fileName) {
   if (!window.XLSX) throw new Error('Excel library did not load');
   const wb = XLSX.utils.book_new();
-  const rs = XLSX.utils.aoa_to_sheet([RESULT_HEAD, ...resultRows(r)]); rs['!cols'] = [15, 40, 14, 12, 13, 13, 17, 17, 16, 28, 70, 28, 24].map(wch => ({ wch })); XLSX.utils.book_append_sheet(wb, rs, 'Reconciliation Results');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryItems(r).map(i => i.cells)), 'Summary');
-  if (r.otherSlips.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([OTHER_HEAD, ...otherRows(r)]), 'Other Orders on Slip');
+  const rs = XLSX.utils.aoa_to_sheet([RESULT_HEAD, ...resultRows(r)]); rs['!cols'] = [15, 40, 14, 12, 13, 13, 17, 17, 16, 28, 70, 28, 24].map(wch => ({ wch })); rs['!margins'] = NARROW; XLSX.utils.book_append_sheet(wb, rs, 'Reconciliation Results');
+  const ss = XLSX.utils.aoa_to_sheet(summaryItems(r).map(i => i.cells)); ss['!margins'] = NARROW; XLSX.utils.book_append_sheet(wb, ss, 'Summary');
+  if (r.otherSlips.length) { const os = XLSX.utils.aoa_to_sheet([OTHER_HEAD, ...otherRows(r)]); os['!margins'] = NARROW; XLSX.utils.book_append_sheet(wb, os, 'Other Orders on Slip'); }
   XLSX.writeFile(wb, fileName);
 }
 function exportName(r) {
